@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nourish: Every meal matters</title>
+<meta name="claude:search" content="Nourish is a demonstration planning tool for food pantries and meal-packing events, using fictional data. Edit food inventory, site requests and volunteer shifts, see shortages and the packing limit, review a suggested fair distribution and approve it, then copy a CSV report. Warm ivory, forest green and charcoal, with plain tables and one serif heading font.">
+<meta name="description" content="Nourish is a demonstration planning tool for food pantries and meal-packing events. It counts food and volunteer capacity, suggests a fair split, and waits for a person to approve. All data is fictional.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Nourish: Every meal matters">
+<meta property="og:description" content="A demonstration planning tool for food pantries and meal-packing events. Fictional data. People make the decisions.">
+<meta name="theme-color" content="#2e4a3b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%BE%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/literata@5/latin-500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/public-sans@5/latin-400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/public-sans@5/latin-600.css">
+<style>
+/* ---------- Look and feel ----------
+   Ivory paper, forest green for actions, charcoal for text, one rust colour
+   reserved for "a person should look at this". Nothing else carries meaning. */
+:root{
+  --ivory:#f6f7f4; --paper:#ffffff; --forest:#2e4a3b; --charcoal:#26292a;
+  --muted:#4b524d; --rule:#d3d8d2; --field:#7a817c; --tint:#e4e9e3; --rust:#8a3f1c;
+  --serif:Literata,Georgia,"Times New Roman",serif;
+  --sans:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ivory);color:var(--charcoal);font:17px/1.6 var(--sans)}
+.demo-bar{background:var(--forest);color:var(--ivory);font-size:.9rem;padding:8px 20px;text-align:center}
+.page{max-width:1160px;margin:0 auto;padding:0 28px 64px}
+header.site{padding:26px 0 4px}
+.brand{font:500 2.5rem/1 var(--serif);letter-spacing:-.01em;margin:0}
+.tag{margin:6px 0 0;font:italic 500 1.05rem/1.3 var(--serif);color:var(--muted)}
+.intro{margin:14px 0 0;max-width:62ch}
+nav{display:flex;flex-wrap:wrap;margin:18px 0 28px;border-bottom:1px solid var(--charcoal)}
+nav button{border:0;background:none;color:var(--charcoal);font:600 1rem var(--sans);padding:11px 16px 10px;border-bottom:4px solid transparent;margin-bottom:-1px;cursor:pointer;border-radius:0}
+nav button[aria-current=page]{border-bottom-color:var(--forest);color:var(--forest)}
+nav button:hover{background:var(--tint)}
+h2{font:500 1.85rem/1.25 var(--serif);margin:0 0 12px}
+h3{font:500 1.3rem/1.3 var(--serif);margin:36px 0 10px}
+p{margin:8px 0}
+.measure{max-width:72ch}
+.muted{color:var(--muted)}
+.flag{color:var(--rust);font-weight:600}
+.lead{font:500 1.6rem/1.35 var(--serif);margin:0 0 8px;max-width:46ch}
+td[data-label="Needed by"]{white-space:nowrap}
+#view:focus{outline:none}
+#msg{min-height:1.5em;margin:0 0 8px}
+:focus-visible{outline:3px solid var(--charcoal);outline-offset:2px}
+
+/* Buttons and fields */
+.btn{background:var(--forest);color:var(--ivory);border:1px solid var(--forest);border-radius:3px;padding:9px 16px;font:600 .95rem var(--sans);cursor:pointer}
+.btn.quiet{background:transparent;color:var(--forest)}
+.btn.small{padding:5px 10px;font-size:.85rem}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--field);border-radius:3px;padding:6px 8px;width:100%}
+input[type=number]{max-width:7.5rem;text-align:right}
+input[type=date]{max-width:11rem}
+input[type=checkbox]{width:auto;accent-color:var(--forest)}
+textarea{max-width:72ch}
+[aria-invalid=true]{border:2px solid var(--rust);background:#fbf1ee}
+label.field{display:block;margin:14px 0;font-weight:600;max-width:36rem}
+label.field input,label.field select{font-weight:400;margin-top:4px}
+label.field input[type=number]{max-width:9rem}
+.sr{position:absolute;left:-9999px}
+
+/* Tables are the main working surface, so they stay plain */
+table{width:100%;border-collapse:collapse;margin:8px 0 14px}
+th{text-align:left;font-weight:600;font-size:.9rem;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--charcoal)}
+td{padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+tfoot td{font-weight:600;border-bottom:0}
+
+/* Overview bars: full bar = everything requested */
+.meter{display:grid;grid-template-columns:11rem minmax(0,1fr) 14rem;gap:12px;align-items:center;margin:9px 0}
+.track{height:14px;background:var(--tint);border:1px solid var(--rule)}
+.fill{height:100%;background:var(--forest)}
+.fill.limit{background:var(--rust)}
+/* Key figures: big numbers over small labels, separated by rules, no boxes */
+dl.figures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:22px 0 4px;border-top:2px solid var(--charcoal);border-bottom:1px solid var(--rule)}
+dl.figures>div{display:flex;flex-direction:column-reverse;justify-content:flex-end;padding:16px 20px 16px 0;margin-right:20px;border-right:1px solid var(--rule)}
+dl.figures>div:last-child{border-right:0;margin-right:0}
+dl.figures dd{margin:0;font:500 3rem/1.1 var(--serif);font-variant-numeric:tabular-nums}
+dl.figures dd.word{font-size:2rem;padding-top:.5rem}
+dl.figures dt{color:var(--muted);font-size:.95rem;margin-top:4px}
+dl.facts{margin:8px 0}
+dl.facts div{display:grid;grid-template-columns:15rem 1fr;gap:12px;padding:8px 0;border-bottom:1px solid var(--rule)}
+dl.facts dt{color:var(--muted)} dl.facts dd{margin:0}
+ol.steps{padding-left:1.3em;max-width:72ch} ol.steps li{margin:6px 0}
+fieldset{border:0;padding:0;margin:14px 0}
+legend{font-weight:600;padding:0}
+fieldset label{display:block;margin:6px 0}
+pre.csv{max-width:100%;width:100%;height:16rem;overflow:auto;background:var(--paper);border:1px solid var(--field);padding:10px;font:.8rem/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre}
+footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;color:var(--muted);font-size:.9rem}
+
+@media(max-width:720px){
+  .page{padding:0 16px 40px}
+  .brand{font-size:2.1rem} .lead{font-size:1.35rem}
+  dl.figures{grid-template-columns:repeat(2,minmax(0,1fr))}
+  dl.figures>div,dl.figures>div:last-child{margin-right:0;padding:14px 10px 14px 0;border-right:0;border-bottom:1px solid var(--rule)}
+  dl.figures dd{font-size:2.4rem} dl.figures dd.word{font-size:1.6rem}
+  nav button{padding:9px 10px}
+  .meter{grid-template-columns:1fr;gap:3px;margin:14px 0}
+  dl.facts div{grid-template-columns:1fr;gap:2px}
+  table.stack thead{position:absolute;left:-9999px}
+  table.stack,table.stack tbody,table.stack tfoot,table.stack tr,table.stack td{display:block;width:100%}
+  table.stack tr{border-top:2px solid var(--charcoal);padding:6px 0}
+  table.stack td{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:8px;align-items:center;border:0;padding:4px 0;text-align:left}
+  table.stack td::before{content:attr(data-label);color:var(--muted);font-size:.85rem}
+  table.stack td.act::before,table.stack td.nolabel::before{display:none}
+  table.stack td.act,table.stack td.nolabel{display:block}
+  input[type=number],input[type=date]{max-width:none;text-align:left}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="demo-bar">Demonstration project. Every site, name and number here is fictional. Please don't enter personal information.</div>
+<div class="page">
+<header class="site">
+  <h1 class="brand">Nourish</h1>
+  <p class="tag">Every meal matters.</p>
+  <p class="intro">A planning tool for food pantries and meal-packing events. It does the counting and shows its working. People make the decisions.</p>
+</header>
+<nav id="nav" aria-label="Sections"></nav>
+<p id="msg" class="flag" role="status"></p>
+<main id="view" tabindex="-1"></main>
+<footer>
+  <span>Portfolio project. Not for real distribution decisions.</span>
+  <button class="btn quiet small" id="reset">Restore demo data</button>
+</footer>
+</div>
+<noscript><p style="padding:20px">Nourish needs JavaScript to run.</p></noscript>
+
+<script>
+/* =====================================================================
+   1. DATA
+   Everything the app knows lives in one object, S. Edit demo() to change
+   the starting numbers.
+   ===================================================================== */
+const CATS=['Grain','Protein','Vegetable'];
+const REVIEWERS=['Avery Lindqvist, volunteer coordinator (demo)','Jordan Okafor, pantry manager (demo)','Riley Castellanos, program lead (demo)'];
+const UNDERSERVED_SHARE=0.5;   // a site getting under half its request is flagged for review
+const KEY='nourish-v1';
+
+const pad=n=>String(n).padStart(2,'0');
+const addDays=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const isDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
+
+const demo=()=>({
+  items:[['Rice bags','Grain',40,10],['Pasta boxes','Grain',50,8],['Canned beans','Protein',150,3],
+         ['Peanut butter (contains peanuts)','Protein',20,12],['Canned vegetables','Vegetable',200,3]]
+        .map(([name,cat,qty,per])=>({name,cat,qty,per})),
+  sites:[['Cedar Hall (fictional)',300,3],['Riverside Pantry (fictional)',250,3],['Maple Center (fictional)',200,7]]
+        .map(([name,need,days])=>({name,need,due:addDays(days)})),
+  shifts:[['Sorting and date checks',6,4,'No'],['Meal packing',10,8,'Yes'],['Delivery drivers',3,3,'No']]
+        .map(([name,needed,filled,pack])=>({name,needed,filled,hours:3,pack})),
+  rate:20,        // meals one person packs in an hour (fictional estimate)
+  minimum:50,     // meals every site gets first, if it asked for that many
+  plan:null,      // null until a reviewer changes an amount or approves
+  status:'Draft', note:'', checks:[false,false,false], reviewer:'', approval:null, history:[]
+});
+
+/* =====================================================================
+   2. CALCULATIONS
+   Pure functions: numbers in, numbers out, nothing on screen. These are
+   the part to test by hand.
+   ===================================================================== */
+const sum=a=>a.reduce((t,v)=>t+v,0);
+const supply=items=>Object.fromEntries(CATS.map(c=>[c,sum(items.filter(i=>i.cat===c).map(i=>i.qty*i.per))]));
+const totalNeed=sites=>sum(sites.map(s=>s.need));
+const completeMeals=items=>Math.min(...Object.values(supply(items)));   // scarcest category sets the limit
+const shortage=(need,have)=>Math.max(0,need-have);
+const capacity=(shifts,rate)=>Math.floor(sum(shifts.filter(s=>s.pack==='Yes').map(s=>s.filled*s.hours*rate)));
+const openGain=(shifts,rate)=>Math.floor(sum(shifts.filter(s=>s.pack==='Yes').map(s=>shortage(s.needed,s.filled)*s.hours*rate)));
+const producible=s=>Math.min(completeMeals(s.items),capacity(s.shifts,s.rate));
+function limit(need,inv,cap){
+  if(need<=Math.min(inv,cap))return 'None';
+  return inv<cap?'Food inventory':cap<inv?'Packing capacity':'Inventory and packing capacity';
+}
+
+// Share `available` among `needs` in proportion to each need, in whole meals.
+// Leftover meals go to the largest remainders; ties follow list order.
+function allocate(available,needs){
+  const total=sum(needs);
+  if(!total)return needs.map(()=>0);
+  const give=Math.min(available,total);
+  const out=needs.map(n=>Math.floor(give*n/total));
+  let left=give-sum(out);
+  needs.map((n,i)=>[(give*n)%total,i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1])
+       .forEach(([,i])=>{if(left>0){out[i]++;left--}});
+  return out;
+}
+
+// The distribution rule, in four steps (also written out on the Plan screen).
+function distribute(available,sites,minimum){
+  const mins=sites.map(s=>Math.min(minimum,s.need));
+  const out=sites.map(()=>0);
+  const minShort=available<sum(mins);
+  // 1 and 2: minimums first; if they can't all be met, share in proportion
+  (minShort?allocate(available,mins):mins).forEach((v,i)=>out[i]=v);
+  let rest=Math.max(0,available-sum(mins));
+  // 3 and 4: earliest date first; sites with the same date share in proportion
+  for(const date of [...new Set(sites.map(s=>s.due))].sort()){
+    if(rest<=0)break;
+    const idx=sites.map((_,i)=>i).filter(i=>sites[i].due===date);
+    const share=allocate(rest,idx.map(i=>sites[i].need-out[i]));
+    idx.forEach((i,k)=>out[i]+=share[k]);
+    rest-=sum(share);
+  }
+  return {alloc:out,mins,minShort};
+}
+
+// Label each site and decide whether a person should look at it.
+function classify(plan,sites,mins){
+  return plan.map((a,i)=>{
+    const need=sites[i].need;
+    if(need===0)return {label:'No request',flag:false};
+    if(a>=need)return {label:'Fully met',flag:false};
+    const pct=Math.round(a/need*100);
+    if(a<mins[i])return {label:`Below its minimum (${pct}% of request)`,flag:true};
+    if(a<need*UNDERSERVED_SHARE)return {label:`Underserved (${pct}% of request)`,flag:true};
+    return {label:`Partly met (${pct}% of request)`,flag:false};
+  });
+}
+
+const suggestionFor=s=>distribute(producible(s),s.sites,s.minimum).alloc;
+const minsFor=s=>s.sites.map(x=>Math.min(s.minimum,x.need));
+
+/* =====================================================================
+   3. SAVING AND LOADING (browser storage, this device only)
+   ===================================================================== */
+const num=v=>Number.isFinite(v)&&v>=0;
+function migrate(d){
+  if(!d||typeof d!=='object'||![d.items,d.sites,d.shifts].every(Array.isArray))return null;
+  [...d.items,...d.sites,...d.shifts].forEach(x=>{if(x&&typeof x.name==='string'&&!x.name.trim())x.name='Unnamed'});
+  if(d.rate===undefined){   // saved before packing capacity existed
+    d.rate=20;d.shifts.forEach(s=>{s.hours=3;s.pack=s.name==='Meal packing'?'Yes':'No'});
+    d.status='Draft';d.plan=null;d.checks=[false,false,false];d.note='';
+  }
+  if(d.minimum===undefined){   // saved before fair distribution and history existed
+    d.minimum=50;d.sites.forEach(s=>{if(s.due===undefined)s.due=addDays(7)});
+    d.reviewer='';d.approval=null;d.history=[];
+    if(d.status==='Approved'){d.status='Draft';d.plan=null;d.note='';d.checks=[false,false,false]}
+  }
+  return d;
+}
+const valid=d=>
+  d.items.every(x=>x&&typeof x.name==='string'&&CATS.includes(x.cat)&&num(x.qty)&&num(x.per))&&
+  d.sites.every(x=>x&&typeof x.name==='string'&&num(x.need)&&isDate(x.due))&&
+  d.shifts.every(x=>x&&typeof x.name==='string'&&num(x.needed)&&num(x.filled)&&num(x.hours)&&['Yes','No'].includes(x.pack))&&
+  num(d.rate)&&num(d.minimum)&&typeof d.note==='string'&&(d.reviewer===''||REVIEWERS.includes(d.reviewer))&&
+  Array.isArray(d.checks)&&d.checks.length===3&&d.checks.every(c=>typeof c==='boolean')&&
+  Array.isArray(d.history)&&d.history.every(h=>h&&['time','action','reviewer','note'].every(k=>typeof h[k]==='string')&&num(h.meals))&&
+  (d.plan===null
+    ? d.status==='Draft'&&d.approval===null
+    : Array.isArray(d.plan)&&d.plan.length===d.sites.length&&d.plan.every(num)&&
+      (d.status==='Draft'?d.approval===null
+        :d.status==='Approved'&&!!d.approval&&['reviewer','time','note'].every(k=>typeof d.approval[k]==='string')&&num(d.approval.meals)));
+
+let S=demo(),tab='Overview',damaged=false;
+try{const raw=localStorage.getItem(KEY);if(raw){damaged=true;const d=migrate(JSON.parse(raw));if(d&&valid(d)){S=d;damaged=false}}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* =====================================================================
+   4. PLAN, REVIEW AND APPROVAL
+   ===================================================================== */
+const suggestion=()=>suggestionFor(S);
+const currentPlan=()=>S.plan||suggestion();
+const flaggedNow=()=>classify(currentPlan(),S.sites,minsFor(S));
+const REASON={items:'food inventory changed',sites:'requests changed',shifts:'staffing changed',setting:'a setting changed'};
+
+function log(action,reviewer,meals,note){
+  S.history=[{time:new Date().toISOString(),action,reviewer,meals,note},...S.history].slice(0,100);
+}
+// Anything the plan depends on changed: the old plan is stale, so review starts over.
+function changed(why){
+  if(S.status==='Approved')log('Approval withdrawn ('+why+')',S.approval?S.approval.reviewer:'',S.approval?S.approval.meals:0,'');
+  S.plan=null;S.status='Draft';S.note='';S.checks=[false,false,false];S.reviewer='';S.approval=null;
+}
+function planProblems(){
+  const sug=suggestion(),plan=currentPlan(),avail=producible(S),p=[];
+  if(!totalNeed(S.sites))p.push('No meals are requested.');
+  if(!plan.some(v=>v>0))p.push('The plan gives out no meals.');
+  if(sum(plan)>avail)p.push(`The plan uses ${sum(plan)} meals but only ${avail} can be packed.`);
+  plan.forEach((v,i)=>{if(v>S.sites[i].need)p.push(`${S.sites[i].name} is above its request.`)});
+  const why=[];
+  if(plan.some((v,i)=>v!==sug[i]))why.push('your changes');
+  if(flaggedNow().some(c=>c.flag))why.push('how the flagged sites were considered');
+  if(why.length&&!S.note.trim())p.push(`Add a note on ${why.join(' and ')}.`);
+  if(!S.checks.every(Boolean))p.push('Tick all three review checks.');
+  if(!S.reviewer)p.push('Choose a reviewer.');
+  if(typeof document!=='undefined'&&document.querySelector('[data-plan][aria-invalid=true]'))p.push('Fix the highlighted amount.');
+  return p;
+}
+function approve(){
+  if(planProblems().length)return false;
+  S.plan=currentPlan();S.status='Approved';
+  S.approval={reviewer:S.reviewer,time:new Date().toISOString(),meals:sum(S.plan),note:S.note};
+  log('Approved',S.reviewer,S.approval.meals,S.note);
+  return true;
+}
+function returnToDraft(){
+  if(S.status!=='Approved')return;
+  log('Returned to draft','',S.approval.meals,'');
+  S.status='Draft';S.approval=null;S.checks=[false,false,false];S.reviewer='';
+}
+
+/* =====================================================================
+   5. CSV REPORT
+   ===================================================================== */
+function csvCell(v){
+  let s=String(v);
+  if(typeof v==='string'&&/^[=+\-@\t\r]/.test(s))s="'"+s;   // stop spreadsheets running typed text as a formula
+  return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+}
+function buildReport(s,when){
+  const R=[],add=(...c)=>R.push(c);
+  const sup=supply(s.items),need=totalNeed(s.sites),inv=completeMeals(s.items),cap=capacity(s.shifts,s.rate);
+  const sug=suggestionFor(s),plan=s.plan||sug,mins=minsFor(s),cls=classify(plan,s.sites,mins);
+  add('Nourish operations report');
+  add('DEMONSTRATION DATA: every site, name and number is fictional');
+  add('Generated',when);add();
+  add('APPROVAL');
+  add('Status',s.status==='Approved'?'Approved':'Draft, not approved');
+  if(s.approval){add('Reviewer',s.approval.reviewer);add('Approved at',s.approval.time);add('Meals approved',s.approval.meals);add('Reviewer note',s.approval.note)}
+  add();
+  add('RESOURCES');
+  add('Meals requested',need);add('Meals the food allows',inv);add('Meals volunteers can pack',cap);
+  add('Meals that can be produced',Math.min(inv,cap));add('Limiting resource',limit(need,inv,cap));add();
+  add('INVENTORY');
+  add('Item','Type','Packages','Servings per package','Servings');
+  s.items.forEach(i=>add(i.name,i.cat,i.qty,i.per,i.qty*i.per));add();
+  add('SHORTAGES AGAINST MEALS REQUESTED');
+  add('Type','Servings available','Meals requested','Short by','Spare');
+  CATS.forEach(c=>add(c,sup[c],need,shortage(need,sup[c]),shortage(sup[c],need)));
+  add('Packing capacity',cap,need,shortage(need,cap),shortage(cap,need));add();
+  add('VOLUNTEER CAPACITY');
+  add('Role','People needed','Signed up','Open places','Hours','Packs meals','Meals they can pack');
+  s.shifts.forEach(x=>add(x.name,x.needed,x.filled,shortage(x.needed,x.filled),x.hours,x.pack,x.pack==='Yes'?+(x.filled*x.hours*s.rate).toFixed(2):0));
+  add('Meals per person-hour',s.rate);add('Total packing capacity (rounded down)',cap);add();
+  add('DISTRIBUTION');
+  add('Site','Needed by','Requested','Minimum','Suggested','Planned','Percent of request','Review flag');
+  s.sites.forEach((x,i)=>add(x.name,x.due,x.need,mins[i],sug[i],plan[i],x.need?Math.round(plan[i]/x.need*100):0,cls[i].label+(cls[i].flag?', flagged for review':'')));
+  add('Total','',need,sum(mins),sum(sug),sum(plan));add();
+  add('APPROVAL HISTORY');
+  add('When','Action','Reviewer','Meals','Note');
+  if(!s.history.length)add('No approvals recorded');
+  s.history.forEach(h=>add(h.time,h.action,h.reviewer,h.meals,h.note));
+  return R.map(r=>r.map(csvCell).join(',')).join('\r\n');
+}
+
+/* =====================================================================
+   6. SCREENS
+   Each screen returns HTML. Cells marked data-calc are filled in by
+   calcs below, and refreshed after every valid edit so totals never go stale.
+   ===================================================================== */
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const fmt=n=>(+n.toFixed(2)).toLocaleString('en-US');
+const fmtDate=s=>isDate(s)?new Date(s+'T00:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}):s;
+const fmtTime=t=>new Date(t).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'});
+
+const aria=(list,i,label)=>esc(`${label}: ${S[list][i].name}`);
+const numCell=(list,i,key,label,max=1000000,step=1)=>
+  `<td class="num" data-label="${label}"><input type="number" min="0" max="${max}" step="${step}" inputmode="${step<1?'decimal':'numeric'}" data-l="${list}" data-i="${i}" data-k="${key}" aria-label="${aria(list,i,label)}" value="${S[list][i][key]}"></td>`;
+const textCell=(list,i,key,label)=>
+  `<td data-label="${label}"><input maxlength="40" data-l="${list}" data-i="${i}" data-k="${key}" aria-label="${esc(label)}, row ${i+1}" value="${esc(S[list][i][key])}"></td>`;
+const selCell=(list,i,key,label,opts)=>
+  `<td data-label="${label}"><select data-l="${list}" data-i="${i}" data-k="${key}" aria-label="${aria(list,i,label)}">${opts.map(o=>`<option ${o===S[list][i][key]?'selected':''}>${o}</option>`).join('')}</select></td>`;
+const dateCell=(list,i)=>
+  `<td data-label="Needed by"><input type="date" data-l="${list}" data-i="${i}" data-k="due" aria-label="${aria(list,i,'Needed by')}" value="${S[list][i].due}"></td>`;
+const removeCell=(list,i)=>`<td class="act"><button class="btn quiet small" data-del="${list}" data-i="${i}" aria-label="Remove ${esc(S[list][i].name)}">Remove</button></td>`;
+
+// Small calculated cells, refreshed after edits.
+const calcs={
+  itemServings:i=>fmt(S.items[i].qty*S.items[i].per),
+  catServings:c=>fmt(supply(S.items)[c]),
+  catRequested:()=>fmt(totalNeed(S.sites)),
+  catGap:c=>{const g=shortage(totalNeed(S.sites),supply(S.items)[c]);return g?`<span class="flag">Short by ${fmt(g)}</span>`:`Spare ${fmt(supply(S.items)[c]-totalNeed(S.sites))}`},
+  reqTotal:()=>fmt(totalNeed(S.sites)),
+  open:i=>fmt(shortage(S.shifts[i].needed,S.shifts[i].filled)),
+  shiftMeals:i=>S.shifts[i].pack==='Yes'?fmt(S.shifts[i].filled*S.shifts[i].hours*S.rate):'Not packing',
+  capTotal:()=>fmt(capacity(S.shifts,S.rate)),
+  openGain:()=>fmt(openGain(S.shifts,S.rate)),
+  available:()=>fmt(producible(S)),
+  planStatus:i=>{const c=classify(currentPlan(),S.sites,minsFor(S))[i];return c.flag?`<span class="flag">${esc(c.label)}. Needs review</span>`:esc(c.label)},
+  planTotal:()=>fmt(sum(currentPlan())),
+  planned:()=>fmt(sum(currentPlan())),
+  flagCount:()=>{const n=flaggedNow().filter(c=>c.flag).length;return n?`<span class="flag">${n}</span>`:'0'},
+  planFlags:()=>{const n=flaggedNow().filter(c=>c.flag).length;return n?`<span class="flag">${n} site${n>1?'s':''} flagged for review</span>`:'No sites flagged'}
+};
+const cell=(name,arg='')=>`<span data-calc="${name}" data-arg="${esc(arg)}"></span>`;
+const calcTd=(name,arg='',label='',cls='num')=>`<td class="${cls}" data-label="${label}">${cell(name,arg)}</td>`;
+function refreshCalcs(){document.querySelectorAll('[data-calc]').forEach(el=>{
+  const a=el.dataset.arg;el.innerHTML=calcs[el.dataset.calc](/^\d+$/.test(a)?+a:a)})}
+
+function limitText(need,inv,cap,sup){
+  if(!need)return 'No meals have been requested yet.';
+  const scarce=CATS.filter(c=>sup[c]===inv).join(' and ').toLowerCase();
+  switch(limit(need,inv,cap)){
+    case 'None':return 'Food and volunteers both cover every request.';
+    case 'Packing capacity':return `Volunteers are the limit. Food would cover ${fmt(inv)} meals, but at this staffing we can pack ${fmt(cap)}.`;
+    case 'Food inventory':return `Food is the limit (${scarce} runs out first). Volunteers could pack ${fmt(cap)} meals, but the food covers ${fmt(inv)}.`;
+    default:return `Food and volunteers run out at the same point, ${fmt(inv)} meals.`;
+  }
+}
+const planStatusText=()=>S.status==='Approved'
+  ?`Approved by ${esc(S.approval.reviewer)} on ${fmtTime(S.approval.time)}. ${fmt(S.approval.meals)} meals planned. Delivery isn't tracked here.`
+  :'Draft. Nobody has approved it yet.';
+
+const views={
+Overview(){
+  const need=totalNeed(S.sites),sup=supply(S.items),inv=completeMeals(S.items),cap=capacity(S.shifts,S.rate),can=Math.min(inv,cap);
+  const open=sum(S.shifts.map(s=>shortage(s.needed,s.filled)));
+  const flagged=flaggedNow().map((c,i)=>c.flag?esc(S.sites[i].name):null).filter(Boolean);
+  const bars=[...CATS.map(c=>[c==='Vegetable'?'Vegetables':c,sup[c]]),['Packing capacity',cap]];
+  const who={'None':'None','Food inventory':'Food','Packing capacity':'Volunteers','Inventory and packing capacity':'Food and volunteers'}[limit(need,inv,cap)];
+  const short=shortage(need,can);
+  return `<h2 class="lead">We can pack ${fmt(Math.min(can,need))} of the ${fmt(need)} meals requested.</h2>
+  <p class="measure">${limitText(need,inv,cap,sup)}</p>
+  <dl class="figures">
+    <div><dt>meals requested</dt><dd>${fmt(need)}</dd></div>
+    <div><dt>meals we can pack</dt><dd>${fmt(Math.min(can,need))}</dd></div>
+    <div><dt>meals short</dt><dd class="${short?'flag':''}">${fmt(short)}</dd></div>
+    <div><dt>limiting resource</dt><dd class="word">${who}</dd></div>
+  </dl>
+  <h3>Resources against requests</h3>
+  <p class="muted">A full bar means that resource covers everything requested (${fmt(need)} meals).</p>
+  ${bars.map(([name,v])=>{const lim=need>0&&v===can&&v<need;
+    return `<div class="meter"><span>${name}</span><div class="track" aria-hidden="true"><div class="fill${lim?' limit':''}" style="width:${need?Math.min(100,v/need*100):0}%"></div></div><span>${fmt(v)}${name==='Packing capacity'?' meals':' servings'}${lim?' <span class="flag">(limit)</span>':''}</span></div>`}).join('')}
+  <h3>Still open</h3>
+  <dl class="facts">
+    <div><dt>Volunteer places open</dt><dd>${open}</dd></div>
+    <div><dt>Sites flagged for review</dt><dd>${flagged.length?flagged.join(', '):'None'}</dd></div>
+    <div><dt>Plan</dt><dd>${planStatusText()}</dd></div>
+  </dl>`;
+},
+Food(){
+  return `<h2>Food on hand</h2>
+  <p class="measure">Count packages and how many servings each holds. One complete meal needs one serving each of grain, protein and vegetable, so whichever runs out first sets the limit.</p>
+  <table class="stack"><caption class="sr">Food inventory</caption>
+  <thead><tr><th>Item</th><th>Type</th><th class="num">Packages</th><th class="num">Servings per package</th><th class="num">Servings</th><th><span class="sr">Remove</span></th></tr></thead>
+  <tbody>${S.items.map((x,i)=>`<tr>${textCell('items',i,'name','Item')}${selCell('items',i,'cat','Type',CATS)}${numCell('items',i,'qty','Packages')}${numCell('items',i,'per','Servings per package')}${calcTd('itemServings',i,'Servings')}${removeCell('items',i)}</tr>`).join('')}</tbody></table>
+  <button class="btn quiet" data-add="items">Add an item</button>
+  <h3>Compared with what was requested</h3>
+  <table class="stack"><caption class="sr">Food against requests</caption>
+  <thead><tr><th>Type</th><th class="num">Servings</th><th class="num">Meals requested</th><th class="num">Short or spare</th></tr></thead>
+  <tbody>${CATS.map(c=>`<tr><td data-label="Type">${c}</td>${calcTd('catServings',c,'Servings')}${calcTd('catRequested','','Meals requested')}${calcTd('catGap',c,'Short or spare')}</tr>`).join('')}</tbody></table>`;
+},
+Requests(){
+  return `<h2>What sites have asked for</h2>
+  <p class="measure">One line per site: how many meals, and the date they're needed by. Totals only. Nourish never stores names, households or eligibility details.</p>
+  <label class="field">Minimum meals for every site<input type="number" min="0" max="1000000" step="1" data-setting="minimum" value="${S.minimum}"></label>
+  <p class="muted measure">Each site gets this many meals first (or its whole request, if that's smaller) before anything else is shared out.</p>
+  <table class="stack"><caption class="sr">Meal requests by site</caption>
+  <thead><tr><th>Site</th><th>Needed by</th><th class="num">Meals requested</th><th><span class="sr">Remove</span></th></tr></thead>
+  <tbody>${S.sites.map((x,i)=>`<tr>${textCell('sites',i,'name','Site')}${dateCell('sites',i)}${numCell('sites',i,'need','Meals requested')}${removeCell('sites',i)}</tr>`).join('')}</tbody>
+  <tfoot><tr><td data-label="Total requested" class="nolabel" colspan="2">Total requested</td>${calcTd('reqTotal','','Total')}<td></td></tr></tfoot></table>
+  <button class="btn quiet" data-add="sites">Add a site</button>`;
+},
+Volunteers(){
+  return `<h2>Volunteers</h2>
+  <p class="measure">Headcounts only, no names. Packing capacity is people signed up, times hours, times how many meals one person packs in an hour.</p>
+  <label class="field">Meals one person packs per hour<input type="number" min="0" max="1000" step="1" data-setting="rate" value="${S.rate}"></label>
+  <p class="muted measure">Twenty is a made-up figure. Use what your own events actually achieve.</p>
+  <table class="stack"><caption class="sr">Volunteer shifts</caption>
+  <thead><tr><th>Role</th><th class="num">People needed</th><th class="num">Signed up</th><th class="num">Open</th><th class="num">Hours</th><th>Packs meals</th><th class="num">Meals they can pack</th><th><span class="sr">Remove</span></th></tr></thead>
+  <tbody>${S.shifts.map((x,i)=>`<tr>${textCell('shifts',i,'name','Role')}${numCell('shifts',i,'needed','People needed')}${numCell('shifts',i,'filled','Signed up')}${calcTd('open',i,'Open')}${numCell('shifts',i,'hours','Hours',24,.25)}${selCell('shifts',i,'pack','Packs meals',['Yes','No'])}${calcTd('shiftMeals',i,'Meals they can pack')}${removeCell('shifts',i)}</tr>`).join('')}</tbody>
+  <tfoot><tr><td class="nolabel" colspan="6">Packing capacity, rounded down</td>${calcTd('capTotal','','Total')}<td></td></tr></tfoot></table>
+  <button class="btn quiet" data-add="shifts">Add a shift</button>
+  <p class="measure">Filling every open packing place would add ${cell('openGain')} meals of capacity.</p>`;
+},
+Plan(){
+  const sug=suggestion(),plan=currentPlan(),mins=minsFor(S),locked=S.status==='Approved'?'disabled':'';
+  const gaps=S.shifts.filter(s=>s.filled<s.needed);
+  return `<h2>Distribution plan</h2>
+  <dl class="figures">
+    <div><dt>meals available</dt><dd>${cell('available')}</dd></div>
+    <div><dt>meals planned</dt><dd>${cell('planned')}</dd></div>
+    <div><dt>flagged for review</dt><dd>${cell('flagCount')}</dd></div>
+    <div><dt>plan status</dt><dd class="word" id="st">${S.status}</dd></div>
+  </dl>
+  <p class="measure">Here is how Nourish suggests sharing the meals that can be produced:</p>
+  <ol class="steps">
+    <li>Every site gets its minimum first, or its whole request if that's smaller.</li>
+    <li>If there isn't enough for every minimum, the meals are shared in proportion to the minimums, and those sites are flagged.</li>
+    <li>Whatever is left goes to the site needed earliest, up to what it asked for.</li>
+    <li>Sites needed on the same date share what's left in proportion to what they still need.</li>
+  </ol>
+  <p class="muted measure">This is a starting point, not a judgment about need. It doesn't know about travel, storage, allergies or expiry dates. That's what the reviewer is for.</p>
+  <table class="stack"><caption class="sr">Suggested and planned meals by site</caption>
+  <thead><tr><th>Site</th><th>Needed by</th><th class="num">Requested</th><th class="num">Minimum</th><th class="num">Suggested</th><th class="num">Reviewer's amount</th><th>Result</th></tr></thead>
+  <tbody>${S.sites.map((x,i)=>`<tr><td data-label="Site">${esc(x.name)}</td><td data-label="Needed by">${fmtDate(x.due)}</td><td class="num" data-label="Requested">${fmt(x.need)}</td><td class="num" data-label="Minimum">${fmt(mins[i])}</td><td class="num" data-label="Suggested">${fmt(sug[i])}</td>
+    <td class="num" data-label="Reviewer's amount"><input type="number" min="0" max="1000000" step="1" data-plan="${i}" aria-label="${esc("Reviewer's amount: "+x.name)}" value="${plan[i]}" ${locked}></td>${calcTd('planStatus',i,'Result','')}</tr>`).join('')}</tbody>
+  <tfoot><tr><td class="nolabel" colspan="5">Planned in total</td><td class="num" data-label="Planned">${cell('planTotal')}</td><td>${cell('planFlags')}</td></tr></tfoot></table>
+  ${gaps.length?`<p class="flag measure">Short of volunteers: ${gaps.map(s=>esc(s.name)+' ('+(s.needed-s.filled)+' open)').join(', ')}</p>`:''}
+  <h3>Review</h3>
+  <p class="measure">Changing any food, request, staffing or setting starts the review over, so an old approval can't stand for a new situation.</p>
+  <fieldset><legend>Before approving, confirm that you</legend>
+    ${['checked the counts and expiry dates','considered allergens and dietary needs','confirmed the plan with site leads'].map((t,i)=>`<label><input type="checkbox" id="c${i}" data-check="${i}" ${S.checks[i]?'checked':''} ${locked}> ${t}</label>`).join('')}
+  </fieldset>
+  <label class="field">Reviewer (demo names only)<select id="reviewer" ${locked}><option value="">Choose a reviewer</option>${REVIEWERS.map(r=>`<option ${r===S.reviewer?'selected':''}>${r}</option>`).join('')}</select></label>
+  <label class="field" for="note" style="max-width:66ch">Note for the record (no personal details)</label>
+  <textarea id="note" rows="3" ${locked}>${esc(S.note)}</textarea>
+  <p id="issues" class="flag measure" role="status"></p>
+  <button class="btn" id="ok">Approve plan</button> <button class="btn quiet" id="back">Return to draft</button>
+  <h3>Approval history</h3>
+  ${S.history.length?`<table class="stack"><caption class="sr">Approval history</caption><thead><tr><th>When</th><th>What happened</th><th>Reviewer</th><th class="num">Meals</th><th>Note</th></tr></thead>
+  <tbody>${S.history.map(h=>`<tr><td data-label="When">${fmtTime(h.time)}</td><td data-label="What happened">${esc(h.action)}</td><td data-label="Reviewer">${esc(h.reviewer||'Not recorded')}</td><td class="num" data-label="Meals">${fmt(h.meals)}</td><td data-label="Note">${esc(h.note)}</td></tr>`).join('')}</tbody></table>`
+  :'<p class="muted">Nothing yet. Approvals and withdrawn approvals will be listed here.</p>'}`;
+},
+Report(){
+  const can=downloadMode()!=='none';
+  return `<h2>Operations report</h2>
+  <p class="measure">One CSV report you can open in any spreadsheet: approval status, resources, inventory, shortages, volunteer capacity, the distribution plan and the approval history.</p>
+  ${can?'':'<p class="muted measure">Saving files isn\'t available in this view. Copy the report and paste it into a spreadsheet instead.</p>'}
+  <p>${can?'<button class="btn" id="download">Download CSV</button> ':''}<button class="${can?'btn quiet':'btn'}" id="copy">Copy to clipboard</button></p>
+  <pre class="csv" id="csvview" tabindex="0" aria-label="Report preview"></pre>`;
+},
+About(){
+  const d=demo(),fixed=[{name:'A',need:300,due:'2026-01-01'},{name:'B',need:250,due:'2026-01-01'},{name:'C',need:200,due:'2026-01-08'}];
+  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const checks=[
+    ['Demo servings are 800 grain, 690 protein, 600 vegetable',eq(supply(d.items),{Grain:800,Protein:690,Vegetable:600})],
+    ['Food allows 600 complete meals',completeMeals(d.items)===600],
+    ['Eight packers, 3 hours, 20 meals an hour is 480',capacity(d.shifts,d.rate)===480],
+    ['Shortage never goes below zero',shortage(750,800)===0],
+    ['Proportional split of 600 over 300, 250, 200 is 240, 200, 160',eq(allocate(600,[300,250,200]),[240,200,160])],
+    ['Two spare meals go to the first two of three equal sites',eq(allocate(2,[1,1,1]),[1,1,0])],
+    ['Demo plan is 233, 197, 50',eq(distribute(480,fixed,50).alloc,[233,197,50])],
+    ['A site is never given more than it asked for',eq(distribute(9999,fixed,50).alloc,[300,250,200])],
+    ['If minimums cannot all be met, they are shared in proportion',eq(distribute(90,fixed,50).alloc,[30,30,30])],
+    ['A minimum larger than the request is capped at the request',eq(distribute(500,[{need:20,due:'2026-01-01'}],50).mins,[20])]
+  ];
+  return `<h2>About Nourish</h2>
+  <p class="measure">Nourish is a portfolio project about the planning side of food distribution: counting what's on the shelf, what volunteers can pack, and what sites have asked for. It's a way to explore how simple, visible calculations can support a person making the decision.</p>
+  <p class="measure">Nourish was inspired by my nonprofit volunteering and meal-packing experience. I developed it with Claude's assistance, as a way to explore how technology can support humanitarian work while keeping people in charge.</p>
+  <p class="measure">Yusra Nisar</p>
+  <h3>What it deliberately leaves out</h3>
+  <ul class="measure"><li>Names, addresses, households or eligibility. Requests are totals per site.</li><li>Any automatic decision about who should receive food. The plan is a suggestion until a person approves it.</li><li>Hidden scoring. Every rule is written on the Plan screen and in the code.</li></ul>
+  <h3>Known limits</h3>
+  <ul class="measure">
+    <li>Data is saved in this browser only. There are no accounts, no syncing between people and no real sign-in. The reviewers are made-up names.</li>
+    <li>A "meal" is one serving each of grain, protein and vegetable. Real menus are messier.</li>
+    <li>It doesn't know about expiry dates, allergens, storage or travel. The demo includes peanut butter to show why a reviewer needs to check.</li>
+    <li>It trusts the requests it's given. Sites can under-ask, and people who can't reach a site won't appear at all.</li>
+    <li>Sharing in proportion or by earliest date are choices, not facts. Other organizations will choose differently.</li>
+    <li>"Approved" means planned. Nothing here confirms a delivery happened.</li>
+  </ul>
+  <h3>Calculation checks</h3>
+  <p class="muted measure">These run on fixed examples every time this page opens, not on your own data. The examples have two sites needed on the same day and a third a week later, which gives 233, 197 and 50. Your own plan follows your own dates. With the demo food and volunteers, if all three sites are needed on the same day, the plan is 188, 160 and 132 instead. Both are correct, because the dates are different.</p>
+  <ul class="measure" style="list-style:none;padding:0">${checks.map(([n,ok])=>`<li class="${ok?'':'flag'}">${ok?'Pass':'Fail'}: ${n}</li>`).join('')}</ul>`;
+}
+};
+
+/* =====================================================================
+   7. SHOWING AND REACTING
+   ===================================================================== */
+function review(){
+  if(tab!=='Plan')return;
+  const p=planProblems(),done=S.status==='Approved';
+  $('issues').textContent=done?'':p.join(' ');
+  $('ok').disabled=done||p.length>0;
+  $('back').disabled=!done;
+  $('st').textContent=S.status;
+}
+function warn(){
+  $('msg').textContent=document.querySelector('[aria-invalid=true]')
+    ?'Highlighted entries are not saved. Use a non-blank name, a real date or a number in range.'
+    :damaged?'Saved data could not be read, so demo data is shown.':'';
+}
+const clearChecks=()=>{S.checks=[false,false,false];document.querySelectorAll('[data-check]').forEach(c=>c.checked=false)};
+
+// Tables switch to a stacked layout on phones; explicit roles keep them tables for screen readers.
+function fixRoles(){
+  document.querySelectorAll('table').forEach(t=>{
+    t.setAttribute('role','table');
+    t.querySelectorAll('thead,tbody,tfoot').forEach(x=>x.setAttribute('role','rowgroup'));
+    t.querySelectorAll('tr').forEach(x=>x.setAttribute('role','row'));
+    t.querySelectorAll('th').forEach(x=>x.setAttribute('role','columnheader'));
+    t.querySelectorAll('td').forEach(x=>x.setAttribute('role','cell'));
+  });
+}
+function render(opts={}){
+  $('nav').innerHTML=Object.keys(views).map(n=>`<button data-tab="${n}" ${n===tab?'aria-current="page"':''}>${n}</button>`).join('');
+  $('view').innerHTML=views[tab]();
+  if(tab==='Report')$('csvview').textContent=buildReport(S,new Date().toISOString());
+  fixRoles();refreshCalcs();warn();review();
+  if(opts.focus)opts.focus();else $('view').focus({preventScroll:true});
+}
+
+const LIST_FIELDS={items:'items',sites:'sites',shifts:'shifts'};
+// Fields save when editing finishes (the change event), never half-typed.
+function edit(e){
+  const el=e.target,d=el.dataset,n=Number(el.value);
+  const live=el.type==='checkbox'||el.id==='note';
+  if(e.type!==(live?'input':'change'))return;
+  if(d.k==='name'||d.k==='due'||el.type==='number'){
+    let ok=true;
+    if(d.k==='name')ok=el.value.trim()!=='';
+    else if(d.k==='due')ok=isDate(el.value);
+    else ok=el.value!==''&&n>=0&&n<=Number(el.max||1e6)&&Number.isInteger(n/Number(el.step||1));
+    el.setAttribute('aria-invalid',String(!ok));warn();
+    if(!ok)return review();
+  }
+  if(d.l){S[d.l][d.i][d.k]=el.type==='number'?n:el.value.trim();changed(REASON[d.l])}
+  else if(d.setting){S[d.setting]=n;changed(REASON.setting)}
+  else if(d.plan){S.plan=S.plan||suggestion();S.plan[d.plan]=n;clearChecks()}
+  else if(d.check)S.checks[d.check]=el.checked;
+  else if(el.id==='reviewer')S.reviewer=el.value;
+  else if(el.id==='note')S.note=el.value;
+  save();refreshCalcs();review();
+}
+document.addEventListener('input',edit);
+document.addEventListener('change',edit);
+
+// Saving a file works differently depending on where the page is hosted:
+//  - Inside claude.ai: only through the host's "downloads" capability, and only for some viewers.
+//  - Embedded without that capability (window.claude exists but gives null): files can't be saved, so we hide the button.
+//  - On an ordinary website (no window.claude): a normal browser download works.
+let saver=null;
+if(typeof window.claude==='object'&&window.claude&&window.claude.use){
+  window.claude.use('downloads').then(d=>{if(d){saver=d;if(tab==='Report')render({focus:()=>{}})}}).catch(()=>{});
+}
+const downloadMode=()=>saver?'capability':(typeof window.claude==='object'&&window.claude?'none':'browser');
+async function download(){
+  const csv='﻿'+buildReport(S,new Date().toISOString()),name='nourish-report-'+addDays(0)+'.csv';
+  if(saver){
+    try{await saver.save({filename:name,data:csv});$('msg').textContent=''}
+    catch(e){if(!e||e.code!=='declined')$('msg').textContent='The file could not be saved here. Use Copy instead.'}
+    return;
+  }
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download=name;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+async function copyReport(){
+  const csv=buildReport(S,new Date().toISOString());
+  try{await navigator.clipboard.writeText(csv);$('msg').textContent='Report copied.'}
+  catch(e){const r=document.createRange();r.selectNodeContents($('csvview'));getSelection().removeAllRanges();getSelection().addRange(r);$('msg').textContent='Copy was blocked. The report is selected, so press Ctrl+C or Cmd+C.'}
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  // Remove and Restore need a second tap, so nothing disappears by accident.
+  document.querySelectorAll('[data-armed]').forEach(x=>{if(x!==b){x.textContent=x.dataset.armed;delete x.dataset.armed}});
+  if((d.del||b.id==='reset')&&!d.armed){d.armed=b.textContent;b.textContent=d.del?'Tap again to remove':'Tap again to restore';return}
+  let focus=null;
+  if(b.id==='download')return download();
+  if(b.id==='copy')return copyReport();
+  if(b.id==='reset'){delete d.armed;b.textContent='Restore demo data';damaged=false;S=demo();tab='Overview'}
+  else if(d.tab)tab=d.tab;
+  else if(d.add){
+    S[d.add].push({items:{name:'New item',cat:'Grain',qty:0,per:1},sites:{name:'New site (fictional)',need:0,due:addDays(7)},shifts:{name:'New shift',needed:0,filled:0,hours:0,pack:'No'}}[d.add]);
+    changed(REASON[d.add]);
+    focus=()=>{const r=document.querySelectorAll('#view tbody tr');const f=r[r.length-1]&&r[r.length-1].querySelector('input');if(f)f.focus()};
+  }
+  else if(d.del){S[d.del].splice(d.i,1);changed(REASON[d.del])}
+  else if(b.id==='ok')approve();
+  else if(b.id==='back')returnToDraft();
+  save();render({focus});
+});
+
+render();
+</script>
+</body>
+</html>
